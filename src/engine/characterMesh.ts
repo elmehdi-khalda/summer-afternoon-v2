@@ -200,9 +200,6 @@ export class CharacterSkinnedMesh extends InstancedMesh {
       const effectiveWeight = weights[idx] * mult;
       action.enabled = effectiveWeight > 0;
       action.setEffectiveWeight(effectiveWeight);
-      if (idx === 1) {
-        action.timeScale = math.fit(charObj.velocityHorizontal, 0.04, 0.1, 1.0, 1.55);
-      }
     });
 
     this._mixer.setTime(gsap.ticker.time + charObj.animationOffset);

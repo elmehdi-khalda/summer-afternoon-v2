@@ -211,7 +211,6 @@ export interface ControlsOptions {
 export class Controls {
   _characters: ControlsHost;
   _moveKeysPressed = [false, false, false, false];
-  _isShiftPressed = false;
   _devSpeedUpPressed = false;
   _jumpRequestTimeout: ReturnType<typeof setTimeout> | null = null;
   _jumpKeyLocked = false;
@@ -274,10 +273,6 @@ export class Controls {
         break;
       case 'Space':
         this._requestJump(pressed);
-        break;
-      case 'ShiftLeft':
-      case 'ShiftRight':
-        this._isShiftPressed = pressed;
         break;
     }
   }
@@ -383,9 +378,6 @@ export class Controls {
     }
 
     _v0.clampLength(-1, 1);
-    if (this._isShiftPressed) {
-      _v0.multiplyScalar(1.65);
-    }
     if (this._devSpeedUpPressed) {
       _v0.multiplyScalar(4);
     }
@@ -398,7 +390,6 @@ export class Controls {
     }
     this._virtualJoystick.setScalar(0);
     this._requestJump(false);
-    this._isShiftPressed = false;
     this._devSpeedUpPressed = false;
     this._jumpRequestGamepad = false;
     this._onTouchEnd();
