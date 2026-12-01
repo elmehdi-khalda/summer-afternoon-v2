@@ -4,6 +4,28 @@ import { DeferredPromise, miscutils } from '../../engine/misc';
 import { BaseScene } from '../../engine/scene';
 import { phongMaterial } from '../../shaders/materials';
 
+function smoothstep(e0: number, e1: number, x: number): number {
+  const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)));
+  return t * t * (3 - 2 * t);
+}
+
+function flattenRoadExitY(x: number, y: number, z: number): number {
+  // Smoothly level the road corridor & immediate shoulders at the north & south exits
+  // so there are no dips, banked curves, or V-shaped craters where InfiniteWorld attaches
+  const roadCorridor = smoothstep(2.0, 7.5, x) * (1 - smoothstep(20.5, 26.0, x));
+  if (roadCorridor <= 0) return y;
+
+  if (z < -68.0) {
+    const tZ = smoothstep(-68.0, -78.0, z);
+    return y + (2.15 - y) * tZ * roadCorridor;
+  }
+  if (z > 68.0) {
+    const tZ = smoothstep(68.0, 78.0, z);
+    return y + (1.25 - y) * tZ * roadCorridor;
+  }
+  return y;
+}
+
 export class Terrain {
   scene: BaseScene;
   ready: DeferredPromise<void>;
@@ -30,7 +52,10 @@ export class Terrain {
     const keptUv: number[] = [];
 
     const pushVert = (idx: number) => {
-      keptPos.push(posAttr.getX(idx), posAttr.getY(idx), posAttr.getZ(idx));
+      const x = posAttr.getX(idx);
+      const z = posAttr.getZ(idx);
+      const y = flattenRoadExitY(x, posAttr.getY(idx), z);
+      keptPos.push(x, y, z);
       if (normAttr) {
         keptNorm.push(normAttr.getX(idx), normAttr.getY(idx), normAttr.getZ(idx));
       }
@@ -68,10 +93,11 @@ export class Terrain {
       const absNy = Math.abs(ny / nLen);
 
       // Strip north & south highway blocker boxes (the black trapezoids on the horizon)
+      // Preserve all road deck & road side triangles; only strip elevated blocker geometry
       const inNorthBlockerZone = cx > 4.0 && cx < 22.0 && cz > -92.0 && cz < -76.0;
       const inSouthBlockerZone = cx > 4.0 && cx < 22.0 && cz > 76.0 && cz < 92.0;
-      if (inNorthBlockerZone && (maxY > 2.85 || absNy < 0.65)) continue;
-      if (inSouthBlockerZone && (maxY > 1.85 || absNy < 0.65)) continue;
+      if (inNorthBlockerZone && maxY > 2.85) continue;
+      if (inSouthBlockerZone && maxY > 1.85) continue;
 
       // Strip vertical perimeter skirt walls and west horizon mound
       if ((Math.abs(cz) > 91.5 || cx < -93.0) && absNy < 0.45) continue;

@@ -159,6 +159,8 @@ interface TerrainChunk {
   mesh: Mesh;
   positions: Float32Array;
   normals: Float32Array;
+  indices: Uint16Array;
+  strictFlags: Uint8Array;
 }
 
 function createProceduralCactusGeometry(): BufferGeometry {
@@ -595,21 +597,23 @@ export class InfiniteWorld {
     return lerp(roadY, surroundY, shoulderT);
   }
 
-  sampleWorldHeight(x: number, z: number): { height: number; strictInside: boolean } {
+  sampleWorldHeight(x: number, z: number, forPhysics = false): { height: number; strictInside: boolean } {
     const core = this.sampleCoreGrid(x, z);
     const procY = this.sampleProceduralHeight(x, z);
+    const tuck = forPhysics ? 0 : 0.04;
 
     if (core.strictInside) {
-      // Tuck under terrain.bin so hero core renders cleanly with zero z-fighting
-      return { height: core.coreY - 1.5, strictInside: true };
+      // Slightly tucked under terrain.bin so boundary quads never z-fight and never form a cliff
+      return { height: core.coreY - tuck, strictInside: true };
     }
 
     if (core.inBounds && core.distOut < 34.0) {
+      const rimY = core.edgeY - tuck;
       if (core.hasCore) {
-        return { height: core.edgeY, strictInside: false };
+        return { height: rimY, strictInside: false };
       }
       const blendT = smoothstep(0.0, 34.0, core.distOut);
-      return { height: lerp(core.edgeY, procY, blendT), strictInside: false };
+      return { height: lerp(rimY, procY, blendT), strictInside: false };
     }
 
     return { height: procY, strictInside: false };
@@ -622,14 +626,14 @@ export class InfiniteWorld {
       return null;
     }
 
-    const h = this.sampleWorldHeight(x, z).height;
+    const h = this.sampleWorldHeight(x, z, true).height;
 
     if (outNormal) {
       const eps = 0.35;
-      const hL = this.sampleWorldHeight(x - eps, z).height;
-      const hR = this.sampleWorldHeight(x + eps, z).height;
-      const hD = this.sampleWorldHeight(x, z - eps).height;
-      const hU = this.sampleWorldHeight(x, z + eps).height;
+      const hL = this.sampleWorldHeight(x - eps, z, true).height;
+      const hR = this.sampleWorldHeight(x + eps, z, true).height;
+      const hD = this.sampleWorldHeight(x, z - eps, true).height;
+      const hU = this.sampleWorldHeight(x, z + eps, true).height;
       outNormal.set(hL - hR, 2 * eps, hD - hU).normalize();
     }
 
@@ -643,6 +647,8 @@ export class InfiniteWorld {
     const normals = new Float32Array(vertCount * 3);
     const uvs = new Float32Array(vertCount * 2);
     const colorInfo = new Float32Array(vertCount * 2);
+    const indices = new Uint16Array(CHUNK_SEGMENTS * CHUNK_SEGMENTS * 6);
+    const strictFlags = new Uint8Array(vertCount);
 
     for (let iz = 0; iz < vertsPerSide; iz++) {
       for (let ix = 0; ix < vertsPerSide; ix++) {
@@ -654,23 +660,12 @@ export class InfiniteWorld {
       }
     }
 
-    const indices: number[] = [];
-    for (let iz = 0; iz < CHUNK_SEGMENTS; iz++) {
-      for (let ix = 0; ix < CHUNK_SEGMENTS; ix++) {
-        const a = iz * vertsPerSide + ix;
-        const b = a + 1;
-        const c = a + vertsPerSide;
-        const d = c + 1;
-        indices.push(a, c, b, b, c, d);
-      }
-    }
-
     const geo = new BufferGeometry();
     geo.setAttribute('position', new BufferAttribute(positions, 3));
     geo.setAttribute('normal', new BufferAttribute(normals, 3));
     geo.setAttribute('uv', new BufferAttribute(uvs, 2));
     geo.setAttribute('colorInfo', new BufferAttribute(colorInfo, 2));
-    geo.setIndex(indices);
+    geo.setIndex(new BufferAttribute(indices, 1));
 
     const mesh = new Mesh(geo, this.chunkMaterial);
     mesh.castShadow = true;
@@ -680,7 +675,7 @@ export class InfiniteWorld {
     mesh.frustumCulled = false;
     this.scene.add(mesh);
 
-    return { key: '', cx: 0, cz: 0, mesh, positions, normals };
+    return { key: '', cx: 0, cz: 0, mesh, positions, normals, indices, strictFlags };
   }
 
   private isChunkFullyInsideHero(cx: number, cz: number): boolean {
@@ -704,14 +699,17 @@ export class InfiniteWorld {
 
     const pos = chunk.positions;
     const nrm = chunk.normals;
+    const strict = chunk.strictFlags;
 
     for (let iz = 0; iz < vertsPerSide; iz++) {
       const wz = startZ + iz * step;
       for (let ix = 0; ix < vertsPerSide; ix++) {
         const wx = startX + ix * step;
-        const idx3 = (iz * vertsPerSide + ix) * 3;
-        const { height } = this.sampleWorldHeight(wx, wz);
+        const vIdx = iz * vertsPerSide + ix;
+        const idx3 = vIdx * 3;
+        const { height, strictInside } = this.sampleWorldHeight(wx, wz);
 
+        strict[vIdx] = strictInside ? 1 : 0;
         pos[idx3] = wx;
         pos[idx3 + 1] = height;
         pos[idx3 + 2] = wz;
@@ -731,15 +729,40 @@ export class InfiniteWorld {
       }
     }
 
+    // Build index buffer skipping quads completely inside hero terrain.bin
+    const indices = chunk.indices;
+    let writeIdx = 0;
+    for (let iz = 0; iz < CHUNK_SEGMENTS; iz++) {
+      for (let ix = 0; ix < CHUNK_SEGMENTS; ix++) {
+        const a = iz * vertsPerSide + ix;
+        const b = a + 1;
+        const c = a + vertsPerSide;
+        const d = c + 1;
+        if (strict[a] && strict[b] && strict[c] && strict[d]) {
+          continue;
+        }
+        indices[writeIdx++] = a;
+        indices[writeIdx++] = c;
+        indices[writeIdx++] = b;
+        indices[writeIdx++] = b;
+        indices[writeIdx++] = c;
+        indices[writeIdx++] = d;
+      }
+    }
+
     const geo = chunk.mesh.geometry;
     (geo.attributes.position as BufferAttribute).needsUpdate = true;
     (geo.attributes.normal as BufferAttribute).needsUpdate = true;
+    if (geo.index) {
+      geo.index.needsUpdate = true;
+    }
+    geo.setDrawRange(0, writeIdx);
     geo.boundingBox = new Box3(
       new Vector3(startX, -8, startZ),
       new Vector3(startX + CHUNK_SIZE, 36, startZ + CHUNK_SIZE)
     );
     chunk.mesh.updateMatrixWorld(true);
-    chunk.mesh.visible = true;
+    chunk.mesh.visible = writeIdx > 0;
   }
 
   private updateAround(px: number, pz: number, synchronous: boolean): void {

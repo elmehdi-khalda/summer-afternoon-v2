@@ -53,8 +53,28 @@ export class Characters {
     const triCount = indexAttr ? indexAttr.count / 3 : posAttr.count / 3;
     const keptPositions: number[] = [];
 
+    const smoothstep = (e0: number, e1: number, x: number) => {
+      const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)));
+      return t * t * (3 - 2 * t);
+    };
+
+    const flattenRoadExitY = (x: number, y: number, z: number) => {
+      const roadCorridor = smoothstep(2.0, 7.5, x) * (1 - smoothstep(20.5, 26.0, x));
+      if (roadCorridor <= 0) return y;
+      if (z < -68.0) {
+        return y + (2.15 - y) * smoothstep(-68.0, -78.0, z) * roadCorridor;
+      }
+      if (z > 68.0) {
+        return y + (1.25 - y) * smoothstep(68.0, 78.0, z) * roadCorridor;
+      }
+      return y;
+    };
+
     const pushVertex = (idx: number) => {
-      keptPositions.push(posAttr.getX(idx), posAttr.getY(idx), posAttr.getZ(idx));
+      const x = posAttr.getX(idx);
+      const z = posAttr.getZ(idx);
+      const y = flattenRoadExitY(x, posAttr.getY(idx), z);
+      keptPositions.push(x, y, z);
     };
 
     for (let t = 0; t < triCount; t++) {
