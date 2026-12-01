@@ -606,8 +606,7 @@ export class InfiniteWorld {
 
     if (core.inBounds && core.distOut < 34.0) {
       if (core.hasCore) {
-        // Perimeter seam tucked 3cm under terrain.bin rim for zero crack
-        return { height: core.edgeY - 0.03, strictInside: false };
+        return { height: core.edgeY, strictInside: false };
       }
       const blendT = smoothstep(0.0, 34.0, core.distOut);
       return { height: lerp(core.edgeY, procY, blendT), strictInside: false };
@@ -618,8 +617,8 @@ export class InfiniteWorld {
 
   getGroundHit(x: number, z: number, outNormal?: Vector3): InfiniteGroundHit | null {
     const core = this.sampleCoreGrid(x, z);
-    // Inside hero terrain.bin, collider.bin BVH handles ground & buildings
-    if (core.inBounds && (core.strictInside || core.hasCore)) {
+    // Deep inside village core, collider.bin BVH handles ground & buildings
+    if (core.strictInside) {
       return null;
     }
 

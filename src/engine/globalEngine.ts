@@ -116,7 +116,7 @@ export const globalEngine = {
       floatRenderTarget?: boolean;
     };
   },
-  clearColor: new Color('#000000'),
+  clearColor: new Color('#caf0fe'),
   clearAlpha: 1,
   DPR: 1,
   adaptiveMultiplier: 1,

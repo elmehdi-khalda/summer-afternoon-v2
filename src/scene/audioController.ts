@@ -199,17 +199,34 @@ export class AudioController {
     this._syncAudioWithGsap();
     this._audios.song.setVolume(0.5 * this._multiplierVolume);
 
+    // Hero tree & village zone: X in [-55, 38], Z in [-75, 75]
+    const distTreeX = Math.max(0, -pos[0] - 55, pos[0] - 38);
+    const distTreeZ = Math.max(0, Math.abs(pos[2]) - 75);
+    const distFromTrees = Math.hypot(distTreeX, distTreeZ);
+    // Tree proximity: 1.0 when near the trees, fading out smoothly over 40m, reaches 0.0 when >= 40m away
+    const treeProximity = math.fit(distFromTrees, 0, 40, 1, 0);
+
     const mixVal = math.fit(pos[0], 35, 65, 0, 1);
-    (['forest', 'beach'] as const).forEach((trackName, idx) => {
-      const track = this._audios[trackName];
-      const weight = idx === 0 ? 1 - mixVal : mixVal;
-      track.setVolume(weight * this._multiplierVolume);
-      if (weight === 0) {
-        if (track.isPlaying) track.pause();
-      } else if (!track.isPlaying) {
-        track.play();
-      }
-    });
+
+    // Forest / bird audio fades to 0 and pauses when walking away from trees
+    const forestWeight = (1 - mixVal) * treeProximity;
+    const forestVol = forestWeight * this._multiplierVolume;
+    this._audios.forest.setVolume(forestVol);
+    if (forestVol <= 1e-4) {
+      if (this._audios.forest.isPlaying) this._audios.forest.pause();
+    } else if (!this._audios.forest.isPlaying) {
+      this._audios.forest.play();
+    }
+
+    // Beach audio
+    const beachWeight = mixVal;
+    const beachVol = beachWeight * this._multiplierVolume;
+    this._audios.beach.setVolume(beachVol);
+    if (beachVol <= 1e-4) {
+      if (this._audios.beach.isPlaying) this._audios.beach.pause();
+    } else if (!this._audios.beach.isPlaying) {
+      this._audios.beach.play();
+    }
 
     this._audios.steps.setVolume(
       math.ease(math.fit(horizontalSpeed, 1e-3, 0.05, 0, 1) * (onFloor ? 1 : 0), 'power2.in')

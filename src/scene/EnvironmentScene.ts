@@ -1,4 +1,4 @@
-import { HemisphereLight, Sphere, Spherical } from 'three';
+import { Color, HemisphereLight, Sphere, Spherical } from 'three';
 import { FollowCameraInstance } from '../engine/cameras';
 import { client } from '../engine/client';
 import { events, gsap } from '../engine/events';
@@ -103,6 +103,7 @@ export class EnvironmentScene extends BaseScene {
     );
 
     this.setupLights();
+    this.background = new Color('#caf0fe');
     this.infiniteWorld = new InfiniteWorld(this, this.terrain.mesh.geometry);
     await this.infiniteWorld.ready;
     this.sea.mesh.addReflectedObject(this.sky.mesh);
@@ -113,7 +114,7 @@ export class EnvironmentScene extends BaseScene {
     this.camera.shake.set(0.08, 0.08, 0.02);
     this.camera.shakeSpeed.setScalar(0.2);
     this.camera.near = 1;
-    this.camera.far = 370;
+    this.camera.far = 500;
     this.camera.updateProjectionMatrix();
     if (client.device === 'mobile') {
       this.camera.displacement.position.y = 0;

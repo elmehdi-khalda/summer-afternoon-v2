@@ -1,5 +1,5 @@
-import { Color, Mesh, ShaderMaterial } from 'three';
-import { geometryLoader, textureLoader } from '../../engine/loaders';
+import { BackSide, Color, Mesh, ShaderMaterial, SphereGeometry } from 'three';
+import { textureLoader } from '../../engine/loaders';
 import { DeferredPromise, miscutils } from '../../engine/misc';
 import { BaseScene } from '../../engine/scene';
 import { threeutils } from '../../engine/threeUtils';
@@ -17,7 +17,8 @@ export class Sky {
   }
 
   async init(): Promise<void> {
-    const geo = await geometryLoader.load('skydome.bin');
+    const radius = 320;
+    const geo = new SphereGeometry(radius, 32, 24);
     const mesh = new Mesh(
       geo,
       new ShaderMaterial({
@@ -61,21 +62,23 @@ export class Sky {
                     float limits = smoothstep(0.0, 0.025, vUv.y) * smoothstep(1.0, 1.0 - 0.025, vUv.y);
                     float clouds = applyFlowmap(tMap, vUv * vec2(2.0, 1.0) + vec2(time * 0.001 + 0.135, 0.0), tFlow, vUv, 0.2, vec2(0.125, 0.075) * limits).r;
 
-                    vec3 color = mix(uColorHorizon, uColorSky, power1InOut(fit(wPos.y, -0.2, 0.35, 0.0, 1.0)));
-                    color = mix(color, uColorClouds, power2Out(clouds));
-                    color = mix(color, uColorHorizonOverlay, fit(wPos.y, -0.04, 0.06, 1.0, 0.0));
+                    float normY = wPos.y / 320.0;
+                    vec3 color = mix(uColorHorizon, uColorSky, power1InOut(fit(normY, -0.05, 0.35, 0.0, 1.0)));
+                    float cloudFade = smoothstep(-0.02, 0.06, normY);
+                    color = mix(color, uColorClouds, power2Out(clouds) * cloudFade);
+                    color = mix(color, uColorHorizonOverlay, fit(normY, -0.04, 0.06, 1.0, 0.0));
+                    if (normY < -0.04) {
+                        color = uColorHorizonOverlay;
+                    }
 
                     gl_FragColor.rgb = color;
                     gl_FragColor.a = 1.0;
                 }
             `,
+        side: BackSide,
         depthWrite: false,
       })
     );
-
-    geo.computeBoundingSphere();
-    const radius = geo.boundingSphere?.radius || 100;
-    const baseScale = Math.max(2, 420 / radius);
 
     this.mesh = mesh;
     this.mesh.name = 'sky';
@@ -83,8 +86,7 @@ export class Sky {
     this.mesh.receiveShadow = false;
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = -1000;
-    this.mesh.scale.setScalar(baseScale);
-    this.mesh.userData.baseScale = baseScale;
+    this.mesh.userData.baseScale = 1;
 
     this.scene.beforeRenderCbs.push(() => {
       mesh.position.copy(this.scene.camera.position);

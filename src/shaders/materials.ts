@@ -431,11 +431,24 @@ const phongFragmentShader = `
                 if (road > 0.0) {
                     vec3 colorRoad = texture2D(tRamp, vec2(rampX, getRamp(52.0))).rgb;
                     colorRoad += fit(texture2D(tTerrDetails, wPos.xz * 0.5).r, 0.0, 1.0, 0.0, 0.05) * fit(_shadow0, 0.0, 1.0, 0.3, 1.0);
-                    float dashPattern = step(0.45, fract(wPos.z * 0.095));
-                    float wearNoise = smoothstep(0.25, 0.6, texture2D(tTerrDetails, wPos.xz * 0.35).r + 0.3);
-                    float centerLine = (1.0 - smoothstep(0.08, 0.16, roadDx)) * dashPattern * wearNoise;
-                    float edgeLine = smoothstep(4.65, 4.78, roadDx) * (1.0 - smoothstep(4.92, 5.05, roadDx)) * 0.45 * wearNoise;
-                    colorRoad = mix(colorRoad, texture2D(tRamp, vec2(rampX, getRamp(63.0))).rgb, clamp(centerLine + edgeLine, 0.0, 1.0));
+                    colorRoad += fit(texture2D(tTerrDetails, wPos.xz * 1.5).r, 0.0, 1.0, 0.0, 0.025) * fit(_shadow0, 0.0, 1.0, 0.4, 1.0);
+
+                    // High quality antialiased road lane markings
+                    float dashFrac = fract(wPos.z * 0.11);
+                    float dashMask = smoothstep(0.0, 0.04, dashFrac) * (1.0 - smoothstep(0.40, 0.44, dashFrac));
+                    float centerStripe = (1.0 - smoothstep(0.12, 0.17, roadDx)) * dashMask;
+
+                    float edgeStripe = smoothstep(4.70, 4.74, roadDx) * (1.0 - smoothstep(4.88, 4.92, roadDx));
+                    float roadMarkings = clamp(centerStripe + edgeStripe, 0.0, 1.0);
+
+                    vec3 whitePaint = texture2D(tRamp, vec2(rampX, getRamp(63.0))).rgb;
+                    colorRoad = mix(colorRoad, whitePaint, roadMarkings);
+
+                    // Smooth subtle roadside shoulder transition
+                    float shoulderBlend = smoothstep(4.95, 5.45, roadDx);
+                    vec3 shoulderTone = mix(colorRoad, colorDesert, 0.4);
+                    colorRoad = mix(colorRoad, shoulderTone, shoulderBlend);
+
                     diffuseSpecular = mix(diffuseSpecular, colorRoad, road);
                 }
 

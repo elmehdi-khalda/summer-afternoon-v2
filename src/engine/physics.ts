@@ -253,6 +253,27 @@ export class CollisionPhysics {
     this._isMoving = moveVec.length() > 1e-5;
 
     if (this._isMoving) {
+      // Transform input vector relative to horizontal camera perspective
+      const cam = this._characters._camera;
+      if (cam) {
+        const camTarget =
+          (cam as unknown as { baseTarget?: Vector3 }).baseTarget ||
+          (cam as unknown as { _panTarget?: Vector3 })._panTarget ||
+          localObj.position;
+        const fwdX = camTarget.x - cam.position.x;
+        const fwdZ = camTarget.z - cam.position.z;
+        const fwdLen = Math.hypot(fwdX, fwdZ) || 1;
+        const camFwdX = fwdX / fwdLen;
+        const camFwdZ = fwdZ / fwdLen;
+        const camLeftX = camFwdZ;
+        const camLeftZ = -camFwdX;
+
+        const worldX = camFwdX * moveVec.z + camLeftX * moveVec.x;
+        const worldZ = camFwdZ * moveVec.z + camLeftZ * moveVec.x;
+        moveVec.x = worldX;
+        moveVec.z = worldZ;
+      }
+
       moveVec.multiplyScalar(this._positionForce);
       localObj.acceleration.x += moveVec.x;
       localObj.acceleration.z += moveVec.z;
@@ -362,8 +383,8 @@ export class CollisionPhysics {
         localObj.position.z,
         _vGroundNormal
       );
-      if (infHit && infHit.active && localObj.position.y <= infHit.height + 0.002) {
-        localObj.position.y = infHit.height;
+      if (infHit && infHit.active && localObj.position.y <= infHit.height + 0.08) {
+        localObj.position.y = Math.max(localObj.position.y, infHit.height);
         if (localObj.velocity.y < 0) {
           localObj.velocity.y = 0;
         }
